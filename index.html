@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Universal AI Chat</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        gemini: { light: '#f0f4f9', hover: '#e9eef6', dark: '#1e1f20' }
+                    },
+                    animation: {
+                        'fade-in-up': 'fadeInUp 0.3s ease-out forwards',
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeInUp: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        /* Markdown Styles */
+        .prose pre { background: #1e1f20; color: #fff; padding: 1rem; border-radius: 0.75rem; overflow-x: auto; margin-top: 0.5rem; margin-bottom: 0.5rem; }
+        .prose code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875em; }
+        .prose p { margin-bottom: 0.75rem; line-height: 1.6; }
+        .prose p:last-child { margin-bottom: 0; }
+        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+        .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+        .prose strong { font-weight: 600; color: #111827; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Hide Scrollbar for Sidebar but keep functionality */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-white text-gray-800 antialiased selection:bg-blue-200">
+
+    <div id="loading" class="fixed inset-0 flex items-center justify-center bg-white z-50 transition-opacity duration-500">
+        <div class="flex flex-col items-center gap-3">
+            <div class="w-8 h-8 border-4 border-gray-200 border-t-blue-500 rounded-full animate-spin"></div>
+            <p class="text-sm font-medium text-gray-500">Loading Workspace...</p>
+        </div>
+    </div>
+
+    <div id="app" class="opacity-0 flex min-h-[100dvh] w-full transition-opacity duration-500">
+        
+        <div id="sidebar-overlay" class="fixed inset-0 bg-black/20 z-20 hidden lg:hidden backdrop-blur-sm transition-opacity" onclick="toggleSidebar()"></div>
+
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-30 w-[280px] bg-gemini-light transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out flex flex-col">
+            <div class="p-4 flex items-center justify-between">
+                <button onclick="toggleSidebar()" class="p-2 rounded-full hover:bg-gray-200 transition-colors lg:hidden text-gray-600">
+                    <i class="ph ph-list text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="px-3 pb-4">
+                <button onclick="resetChat()" class="w-full flex items-center gap-3 bg-white px-4 py-3 rounded-2xl hover:bg-gray-50 transition-shadow shadow-sm border border-gray-100 text-sm font-medium text-gray-700">
+                    <i class="ph ph-plus text-lg"></i>
+                    New chat
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-1">
+                <p class="text-xs font-semibold text-gray-400 px-3 py-2 uppercase tracking-wider">Recent</p>
+                <button class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gemini-hover transition-colors text-sm text-gray-700 truncate flex items-center gap-3">
+                    <i class="ph ph-chat-teardrop text-gray-400"></i>
+                    React component architecture
+                </button>
+                <button class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gemini-hover transition-colors text-sm text-gray-700 truncate flex items-center gap-3">
+                    <i class="ph ph-chat-teardrop text-gray-400"></i>
+                    Python script optimization
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-h-[100dvh] w-full relative bg-white">
+            
+            <header class="h-14 flex items-center px-4 sticky top-0 bg-white/90 backdrop-blur-md z-10 lg:hidden">
+                <button onclick="toggleSidebar()" class="p-2 -ml-2 rounded-full hover:bg-gemini-light transition-colors text-gray-600">
+                    <i class="ph ph-list text-2xl"></i>
+                </button>
+                <span class="ml-2 font-medium text-gray-700">Universal AI</span>
+            </header>
+
+            <div id="chat-container" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 pb-32 flex flex-col gap-6 scroll-smooth">
+                <div id="welcome-screen" class="flex-1 flex flex-col items-center justify-center max-w-2xl mx-auto w-full text-center animate-fade-in-up mt-10 lg:mt-20">
+                    <div class="w-16 h-16 bg-gradient-to-tr from-blue-500 to-purple-500 rounded-2xl flex items-center justify-center shadow-lg mb-6">
+                        <i class="ph ph-sparkle text-3xl text-white"></i>
+                    </div>
+                    <h1 class="text-3xl sm:text-4xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 mb-2">Hello, I'm your AI.</h1>
+                    <p class="text-gray-500 text-lg">How can I help you today?</p>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-10 w-full">
+                        <button onclick="setInput('Write a Python script to scrape a website')" class="p-4 border border-gray-200 rounded-2xl text-left hover:bg-gemini-light transition-colors group">
+                            <i class="ph ph-code text-blue-500 text-xl mb-2"></i>
+                            <p class="text-sm font-medium text-gray-700">Write a Python script</p>
+                            <p class="text-xs text-gray-400 group-hover:text-gray-500 transition-colors">to scrape a website</p>
+                        </button>
+                        <button onclick="setInput('Explain quantum computing to a 5-year-old')" class="p-4 border border-gray-200 rounded-2xl text-left hover:bg-gemini-light transition-colors group">
+                            <i class="ph ph-lightbulb text-yellow-500 text-xl mb-2"></i>
+                            <p class="text-sm font-medium text-gray-700">Explain a complex topic</p>
+                            <p class="text-xs text-gray-400 group-hover:text-gray-500 transition-colors">like quantum computing</p>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sticky bottom-0 w-full bg-gradient-to-t from-white via-white to-transparent pt-10 pb-4 px-4 sm:px-6">
+                <div class="max-w-3xl mx-auto relative">
+                    <div class="relative flex items-end bg-gemini-light rounded-3xl border border-gray-200 shadow-sm focus-within:shadow-md focus-within:border-gray-300 transition-all overflow-hidden pl-4 pr-2 py-2">
+                        <textarea id="chat-input" rows="1" class="w-full max-h-48 bg-transparent border-none outline-none resize-none py-2 text-gray-800 text-[15px] placeholder-gray-500 no-scrollbar" placeholder="Ask me anything..."></textarea>
+                        
+                        <div class="flex items-center gap-1 pl-2 pb-1">
+                            <button class="p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors">
+                                <i class="ph ph-image text-xl"></i>
+                            </button>
+                            <button id="send-btn" onclick="handleSend()" class="p-2 rounded-full text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-gray-400" disabled>
+                                <i class="ph ph-paper-plane-right text-xl font-bold"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-center text-[11px] text-gray-400 mt-2">AI can make mistakes. Consider verifying important information.</p>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // Setup Markdown Parser
+        marked.setOptions({
+            highlight: function(code, lang) {
+                const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                return hljs.highlight(code, { language }).value;
+            },
+            breaks: true
+        });
+
+        // DOM Elements
+        const loading = document.getElementById('loading');
+        const app = document.getElementById('app');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarOverlay = document.getElementById('sidebar-overlay');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const chatContainer = document.getElementById('chat-container');
+        const welcomeScreen = document.getElementById('welcome-screen');
+
+        let isSidebarOpen = false;
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Simulate brief loading for UI initialization
+            setTimeout(() => {
+                loading.style.opacity = '0';
+                setTimeout(() => {
+                    loading.style.display = 'none';
+                    app.classList.remove('hidden');
+                    // Slight delay before fading in app
+                    setTimeout(() => app.classList.remove('opacity-0'), 50);
+                }, 500);
+            }, 600);
+        });
+
+        // --- UI Interactions ---
+        function toggleSidebar() {
+            isSidebarOpen = !isSidebarOpen;
+            if (isSidebarOpen) {
+                sidebar.classList.remove('-translate-x-full');
+                sidebarOverlay.classList.remove('hidden');
+                setTimeout(() => sidebarOverlay.classList.remove('opacity-0'), 10);
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                sidebarOverlay.classList.add('opacity-0');
+                setTimeout(() => sidebarOverlay.classList.add('hidden'), 300);
+            }
+        }
+
+        // Auto-resize textarea
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+            sendBtn.disabled = this.value.trim() === '';
+            
+            if(this.value.trim() !== '') {
+                sendBtn.classList.add('text-blue-600');
+                sendBtn.classList.remove('text-gray-400');
+            } else {
+                sendBtn.classList.remove('text-blue-600');
+                sendBtn.classList.add('text-gray-400');
+            }
+        });
+
+        // Handle Enter key to send (Shift+Enter for new line)
+        chatInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+            }
+        });
+
+        function setInput(text) {
+            chatInput.value = text;
+            chatInput.dispatchEvent(new Event('input'));
+            chatInput.focus();
+        }
+
+        function resetChat() {
+            chatContainer.innerHTML = '';
+            chatContainer.appendChild(welcomeScreen);
+            welcomeScreen.style.display = 'flex';
+            if(window.innerWidth < 1024 && isSidebarOpen) toggleSidebar();
+        }
+
+        // --- Chat Logic ---
+        function handleSend() {
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            // Hide welcome screen
+            if (welcomeScreen.style.display !== 'none') {
+                welcomeScreen.style.display = 'none';
+            }
+
+            // Reset input
+            chatInput.value = '';
+            chatInput.style.height = 'auto';
+            sendBtn.disabled = true;
+
+            // Add User Message
+            appendMessage('user', text);
+
+            // Simulate Bot Typing & Response
+            const typingIndicatorId = appendTypingIndicator();
+            
+            setTimeout(() => {
+                document.getElementById(typingIndicatorId).remove();
+                
+                // Mock responses based on input
+                let botReply = "";
+                if (text.toLowerCase().includes("python")) {
+                    botReply = `Here is a simple python script to get you started:\n\n\`\`\`python\nimport requests\nfrom bs4 import BeautifulSoup\n\nurl = 'https://example.com'\nresponse = requests.get(url)\nsoup = BeautifulSoup(response.text, 'html.parser')\n\nprint(soup.title.text)\n\`\`\`\n\nLet me know if you need modifications!`;
+                } else if (text.toLowerCase().includes("quantum")) {
+                    botReply = `Imagine you have a spinning coin. \n\nNormally, a coin is either **heads** or **tails** (like classical computer bits: 0 or 1).\n\nBut while the coin is *spinning* in the air, it's a blur of both heads and tails at the same time. This is like a **qubit** in quantum computing—it can explore multiple possibilities simultaneously until you stop it to look.`;
+                } else {
+                    botReply = `I understand you're asking about **"${text}"**. \n\nAs a zero-build demonstration interface, my logic is currently static. However, this text is passing through \`marked.js\` to render proper markdown.\n\n* Bullet point 1\n* Bullet point 2`;
+                }
+
+                appendMessage('bot', botReply);
+            }, 1200);
+        }
+
+        function appendMessage(sender, text) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `max-w-3xl w-full mx-auto flex gap-4 animate-fade-in-up ${sender === 'user' ? 'justify-end' : ''}`;
+
+            let innerHTML = '';
+
+            if (sender === 'user') {
+                innerHTML = `
+                    <div class="bg-gemini-light px-5 py-3.5 rounded-3xl rounded-br-sm max-w-[85%] text-gray-800 text-[15px] leading-relaxed whitespace-pre-wrap">
+                        ${escapeHTML(text)}
+                    </div>
+                `;
+            } else {
+                innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-sm">
+                        <i class="ph ph-sparkle text-white text-sm"></i>
+                    </div>
+                    <div class="prose prose-sm max-w-[85%] text-gray-800 text-[15px] pt-1.5">
+                        ${marked.parse(text)}
+                    </div>
+                `;
+            }
+
+            wrapper.innerHTML = innerHTML;
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+        }
+
+        function appendTypingIndicator() {
+            const id = 'typing-' + Date.now();
+            const wrapper = document.createElement('div');
+            wrapper.id = id;
+            wrapper.className = `max-w-3xl w-full mx-auto flex gap-4 animate-fade-in-up`;
+            
+            wrapper.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-sm">
+                    <i class="ph ph-sparkle text-white text-sm"></i>
+                </div>
+                <div class="pt-3 flex gap-1">
+                    <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse-fast"></div>
+                    <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse-fast" style="animation-delay: 0.2s"></div>
+                    <div class="w-2 h-2 bg-gray-400 rounded-full animate-pulse-fast" style="animation-delay: 0.4s"></div>
+                </div>
+            `;
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+            return id;
+        }
+
+        function scrollToBottom() {
+            chatContainer.scrollTo({
+                top: chatContainer.scrollHeight,
+                behavior: 'smooth'
+            });
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+    </script>
+</body>
+</html>
